@@ -1,0 +1,901 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>沉沒的鳥籠 - The Sunken Cage</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Noto+Serif+TC:wght@400;700&family=Playfair+Display:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        serif: ['Noto Serif TC', 'Georgia', 'serif'],
+                        gothic: ['Cinzel', 'Playfair Display', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b090a;
+            color: #f5f3f4;
+            transition: background-color 1.5s ease;
+        }
+        
+        .blur-effect {
+            filter: blur(var(--blur-amount, 0px));
+            transition: filter 1s ease;
+        }
+
+        .sanity-low-shiver {
+            animation: shiver 0.5s infinite alternate;
+        }
+
+        @keyframes shiver {
+            0% { transform: translate(0.5px, 0.5px) rotate(0deg); }
+            100% { transform: translate(-0.5px, -0.5px) rotate(0.1deg); }
+        }
+
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #161a1d;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #a4161a;
+            border-radius: 3px;
+        }
+
+        .gothic-border {
+            border: 2px solid #3f37c9;
+            border-image: linear-gradient(to bottom, #ba181b, #660708, #160102) 1;
+        }
+
+        input[type="range"]::-webkit-slider-runnable-track {
+            background: #1c1917;
+            height: 4px;
+            border-radius: 2px;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            background: #ba181b;
+            border: 1px solid #1c1917;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            cursor: pointer;
+            margin-top: -4px;
+            transition: background 0.2s;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            background: #f5f3f4;
+        }
+    </style>
+</head>
+<body class="font-serif min-h-screen flex flex-col justify-between overflow-x-hidden blur-effect" id="game-viewport">
+
+    <div id="sanity-vignette" class="fixed inset-0 pointer-events-none transition-all duration-1000 z-50" style="box-shadow: inset 0 0 100px rgba(0,0,0,0.95);"></div>
+
+    <!-- 頂部狀態與道具欄 -->
+    <header class="w-full max-w-5xl mx-auto px-6 py-4 flex flex-col md:flex-row justify-between items-center gap-4 z-20">
+        <div class="flex items-center gap-4">
+            <span class="font-gothic text-sm tracking-widest text-red-700 font-bold">THE SUNKEN CAGE</span>
+            
+            <!-- 道具欄 -->
+            <div class="flex items-center gap-2 bg-stone-900/60 border border-stone-800 px-3 py-1 rounded text-xs select-none">
+                <span class="text-stone-500 font-gothic text-[10px] tracking-wider">INVENTORY:</span>
+                <div id="inventory-slots" class="flex gap-2">
+                    <span class="text-stone-600 italic">空無一物</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- 音效控制器 -->
+        <div class="flex items-center gap-4 bg-stone-900/90 border border-stone-800/80 px-4 py-2 rounded-full backdrop-blur-md shadow-lg">
+            <button id="btn-play-music" onclick="toggleAudio()" class="text-xs font-gothic tracking-wider text-stone-300 hover:text-red-500 transition-colors flex items-center gap-2 focus:outline-none">
+                <span id="play-status-icon" class="text-red-700">✦</span>
+                <span id="play-status-text">開啟音效</span>
+            </button>
+            <div class="h-3 w-[1px] bg-stone-800"></div>
+            <div class="flex items-center gap-2">
+                <span class="text-[9px] text-stone-500 font-gothic tracking-widest">VOLUME</span>
+                <input type="range" id="volume-slider" min="0" max="100" value="30" oninput="adjustVolume(this.value)" class="w-20 h-1 bg-stone-800 rounded-lg appearance-none cursor-pointer accent-red-700 focus:outline-none">
+            </div>
+        </div>
+        
+        <!-- 屬性顯示 -->
+        <div class="flex gap-6 text-sm">
+            <div class="flex flex-col items-end">
+                <span class="text-xs text-stone-400 font-gothic tracking-wider">SANITY</span>
+                <div class="flex items-center gap-2 mt-1">
+                    <div class="w-24 bg-stone-950 h-2 border border-stone-800 rounded-full overflow-hidden">
+                        <div id="sanity-bar" class="bg-red-800 h-full transition-all duration-1000" style="width: 100%;"></div>
+                    </div>
+                    <span id="sanity-value" class="font-gothic text-red-500 font-bold w-8 text-right">100</span>
+                </div>
+            </div>
+
+            <div class="flex flex-col items-end">
+                <span class="text-xs text-stone-400 font-gothic tracking-wider">STAMINA</span>
+                <div class="flex items-center gap-2 mt-1">
+                    <div class="w-24 bg-stone-950 h-2 border border-stone-800 rounded-full overflow-hidden">
+                        <div id="stamina-bar" class="bg-emerald-800 h-full transition-all duration-1000" style="width: 100%;"></div>
+                    </div>
+                    <span id="stamina-value" class="font-gothic text-emerald-500 font-bold w-8 text-right">100</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主遊戲內容區域 -->
+    <main class="flex-1 flex flex-col justify-center items-center px-6 py-8 w-full max-w-2xl mx-auto z-10">
+        <div id="story-card" class="w-full gothic-border bg-stone-950/90 p-8 md:p-12 shadow-2xl relative transition-opacity duration-[1500ms]">
+            <!-- 裝飾花紋 -->
+            <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+            <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+            <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+            <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+            <div class="text-center mb-8 animate-fade-in">
+                <p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">PROLOGUE</p>
+                <h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">序章：聖約之日</h1>
+                <div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div>
+            </div>
+
+            <div id="story-content" class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                <p>午後的陽光透過教堂的彩繪玻璃傾瀉而下，將神聖的祭壇渲染得一片金碧輝煌。管風琴正低吟著聖潔的婚禮進行曲，空氣中瀰漫著濃郁的白百合花香與燃香交織的氣味，甜美得讓人有些暈眩。</p>
+                <p class="italic text-stone-400">「妳今天美得像個天使，我親愛的。」</p>
+                <p>妳的新婚丈夫愛德華體貼地為妳撥開蕾絲面紗。他那身黑燕尾服優雅挺拔，注視著妳的眼神溫柔、深情，彷彿妳是他的全世界。一切都完美得像場甜美的夢。</p>
+                <p>可不知為何，妳卻覺得有些喘不過氣。緊身胸衣將妳的肋骨束得極緊，在親友熱切的注視下，妳的手心竟泛起一層冷汗。</p>
+                <p class="text-stone-400">「愛德華・海德，你願意娶她為妻，無論健康或疾病，都愛她、照顧她，直至死亡嗎？」</p>
+                <p>「我願意。」愛德華沒有絲毫猶豫，聲音無比虔誠。</p>
+                <p>當牧師轉向妳詢問誓言時，愛德華微笑著執起妳的右手。他的手心有些過度冰冷，隨後，他取出了那枚沉重的金戒指。</p>
+                <p>就在冰冷的戒圈即將觸碰妳指尖的瞬間，妳猛然注意到，愛德華的視線稍微往下偏了一點。他看著妳，眼神裡沒有愛意，也沒有瘋狂，而是一種極其理智、冰冷的精明。</p>
+                <p class="text-red-300/90 font-medium">那種貪婪的目光，就像一個銀行家在清點著一筆即將到手的巨額遺產，或者是商人在審視一件快要成交的昂貴商品。</p>
+                <p>那股商人般的市儈與算計，隱藏在他完美的紳士面具下，讓妳渾身發毛。直覺在妳耳邊瘋狂地尖叫。</p>
+            </div>
+
+            <div class="my-8 flex justify-center items-center gap-3">
+                <div class="h-[1px] bg-stone-800 flex-1"></div>
+                <span class="text-red-900">❖</span>
+                <div class="h-[1px] bg-stone-800 flex-1"></div>
+            </div>
+
+            <div id="choices-container" class="space-y-4">
+                <button onclick="selectChoice('A')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                    <div class="flex items-start gap-3">
+                        <span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 A】</span>
+                        <div>
+                            <p class="text-stone-200 group-hover:text-white font-medium transition-colors">將手固定在原處。</p>
+                            <p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">按下心中的不安，順從地任由他將戒指推入指根……</p>
+                        </div>
+                    </div>
+                </button>
+
+                <button onclick="selectChoice('B')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                    <div class="flex items-start gap-3">
+                        <span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 B】</span>
+                        <div>
+                            <p class="text-stone-200 group-hover:text-white font-medium transition-colors">猛然抽回妳的手。</p>
+                            <p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">聽從本能的恐懼，在眾人的驚呼與愛德華錯愕的目光中，提起沉重的裙襬向教堂大門衝去……</p>
+                        </div>
+                    </div>
+                </button>
+            </div>
+
+            <!-- 常駐型過渡狀態提示 -->
+            <div id="loading-next" class="hidden text-center py-4 mt-6">
+                <p class="text-stone-400 italic text-sm animate-pulse">正在寫入命運的迴路... 命運的鐘聲已然敲響。</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="w-full py-6 text-center text-[10px] text-stone-600 tracking-wider z-10">
+        © 1888 THE SUNKEN CAGE. ALL NIGHTMARES RESERVED.
+    </footer>
+
+    <audio id="bgm-player" loop crossorigin="anonymous"></audio>
+
+    <script>
+        const PROLOGUE_AUDIO = "https://a114080114-dot.github.io/game_assets/Best Version of Jesu, Joy Of Man's Desiring by Bach (With Lyrics) - MelodyHunter (youtube).mp3";
+        const ROUTE_A_AUDIO = "https://a114080114-dot.github.io/game_assets/514070__nihil_existentia__scary-ambient-06.wav";
+        const ROUTE_B_AUDIO = "https://a114080114-dot.github.io/game_assets/753170__d4xx__horse-gallop-new.wav";
+
+        const gameState = {
+            sanity: 100,
+            stamina: 100,
+            inventory: [],
+            audioPlaying: false,
+            audioFadeInterval: null
+        };
+
+        const bgmPlayer = document.getElementById('bgm-player');
+        const playStatusIcon = document.getElementById('play-status-icon');
+        const playStatusText = document.getElementById('play-status-text');
+        const volumeSlider = document.getElementById('volume-slider');
+        const gameViewport = document.getElementById('game-viewport');
+        const sanityBar = document.getElementById('sanity-bar');
+        const sanityValue = document.getElementById('sanity-value');
+        const staminaBar = document.getElementById('stamina-bar');
+        const staminaValue = document.getElementById('stamina-value');
+        const sanityVignette = document.getElementById('sanity-vignette');
+        const inventorySlots = document.getElementById('inventory-slots');
+
+        function toggleAudio() { 
+            if (gameState.audioPlaying) { 
+                stopAudio(); 
+            } else { 
+                playAudio(); 
+            } 
+        }
+
+        function playAudio() {
+            if (!bgmPlayer.src || bgmPlayer.src === "") { bgmPlayer.src = PROLOGUE_AUDIO; }
+            bgmPlayer.volume = (volumeSlider.value / 100) * 0.5;
+            bgmPlayer.play().then(() => {
+                gameState.audioPlaying = true;
+                playStatusIcon.textContent = "♩"; playStatusIcon.classList.add('animate-pulse');
+                playStatusText.textContent = "關閉音效"; playStatusText.classList.add('text-red-500');
+            }).catch(e => { playStatusText.textContent = "點擊重試"; });
+        }
+
+        function stopAudio() {
+            clearInterval(gameState.audioFadeInterval); bgmPlayer.pause(); gameState.audioPlaying = false;
+            playStatusIcon.textContent = "✦"; playStatusIcon.classList.remove('animate-pulse');
+            playStatusText.textContent = "開啟音效"; playStatusText.classList.remove('text-red-500');
+        }
+
+        function adjustVolume(value) { bgmPlayer.volume = (value / 100) * 0.5; }
+
+        function fadeOutAudio(durationMs = 2000) {
+            if (!gameState.audioPlaying) return;
+            const startVolume = bgmPlayer.volume; const steps = 20; const stepTime = durationMs / steps; let currentStep = 0;
+            clearInterval(gameState.audioFadeInterval);
+            gameState.audioFadeInterval = setInterval(() => {
+                currentStep++; const newVolume = startVolume * (1 - (currentStep / steps));
+                if (newVolume <= 0.01) { stopAudio(); clearInterval(gameState.audioFadeInterval); } else { bgmPlayer.volume = newVolume; }
+            }, stepTime);
+        }
+
+        function switchTrack(newUrl) {
+            clearInterval(gameState.audioFadeInterval); bgmPlayer.pause();
+            if(!newUrl) { bgmPlayer.src = ""; return; }
+            bgmPlayer.src = newUrl;
+            if (gameState.audioPlaying || playStatusText.textContent === "關閉音效") {
+                bgmPlayer.volume = (volumeSlider.value / 100) * 0.5;
+                bgmPlayer.play().then(() => { gameState.audioPlaying = true; }).catch(e => {});
+            }
+        }
+
+        function playHorrorSynth(type) {
+            try {
+                const AudioContext = window.AudioContext || window.webkitAudioContext; if (!AudioContext) return;
+                const ctx = new AudioContext(); const oscL = ctx.createOscillator(); const gainL = ctx.createGain();
+                oscL.type = 'sine'; oscL.frequency.setValueAtTime(55, ctx.currentTime);
+                gainL.gain.setValueAtTime(0.4, ctx.currentTime); gainL.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 1.5);
+                oscL.connect(gainL); gainL.connect(ctx.destination); oscL.start(); oscL.stop(ctx.currentTime + 1.5);
+                
+                if (type === 'high') {
+                    // 尖銳、高頻耳鳴（用於選項 B：反抗、崩潰）
+                    const oscH = ctx.createOscillator(); const gainH = ctx.createGain(); oscH.type = 'sine'; oscH.frequency.setValueAtTime(4000, ctx.currentTime);
+                    gainH.gain.setValueAtTime(0.08, ctx.currentTime); gainH.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.0);
+                    oscH.connect(gainH); gainH.connect(ctx.destination); oscH.start(); oscH.stop(ctx.currentTime + 2.0);
+                } else if (type === 'low') {
+                    // 柔和、低沉嗡鳴（用於選項 A：順從、下沉，完全不尖銳）
+                    const oscH = ctx.createOscillator(); const gainH = ctx.createGain(); oscH.type = 'triangle'; oscH.frequency.setValueAtTime(110, ctx.currentTime);
+                    gainH.gain.setValueAtTime(0.18, ctx.currentTime); gainH.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 2.5);
+                    oscH.connect(gainH); gainH.connect(ctx.destination); oscH.start(); oscH.stop(ctx.currentTime + 2.5);
+                } else if (type === 'asylum') {
+                    let time = ctx.currentTime;
+                    for (let i = 0; i < 3; i++) {
+                        const oscF = ctx.createOscillator(); const gainF = ctx.createGain(); oscF.type = 'sine'; oscF.frequency.setValueAtTime(45, time + (i * 0.8));
+                        gainF.gain.setValueAtTime(0.2, time + (i * 0.8)); gainF.gain.exponentialRampToValueAtTime(0.001, time + (i * 0.8) + 0.4);
+                        oscF.connect(gainF); gainF.connect(ctx.destination); oscF.start(time + (i * 0.8)); oscF.stop(time + (i * 0.8) + 0.4);
+                    }
+                }
+            } catch (e) {}
+        }
+
+        function addItem(itemName) {
+            if (!gameState.inventory.includes(itemName)) {
+                gameState.inventory.push(itemName);
+                renderInventory();
+            }
+        }
+
+        function renderInventory() {
+            if (gameState.inventory.length === 0) {
+                inventorySlots.innerHTML = `<span class="text-stone-600 italic">空無一物</span>`;
+            } else {
+                inventorySlots.innerHTML = gameState.inventory.map(item => 
+                    `<span class="bg-red-950/80 border border-red-900/60 text-red-400 px-2 py-0.5 rounded font-medium text-[11px] shadow-sm animate-pulse">📌 ${item}</span>`
+                ).join('');
+            }
+        }
+
+        function processSanityText(htmlText) {
+            if (gameState.sanity >= 40) return htmlText;
+            
+            const corruptWords = ["縲絏", "☠", "囈語", "檻囹", "瘮人", "忤逆", "虛無", "👁️"];
+            let tempDiv = document.createElement('div');
+            tempDiv.innerHTML = htmlText;
+            
+            let paragraphs = tempDiv.getElementsByTagName('p');
+            for (let p of paragraphs) {
+                if (p.classList.contains('italic') || p.innerText.includes('【')) continue;
+                
+                let text = p.innerHTML;
+                if (Math.random() > 0.4) {
+                    const words = ["衣服", "看守", "鐵門", "瘋人院", "腳步聲", "身體", "黑暗", "呼吸"];
+                    words.forEach(w => {
+                        if (text.includes(w) && Math.random() > 0.3) {
+                            const replacement = corruptWords[Math.floor(Math.random() * corruptWords.length)];
+                            text = text.replace(new RegExp(w, 'g'), `<span class="text-red-600 font-bold tracking-widest bg-black px-1">${replacement}</span>`);
+                        }
+                    });
+                }
+                p.innerHTML = text;
+            }
+            
+            const whispers = [
+                `<p class="text-red-500/80 text-xs tracking-widest text-center animate-pulse my-2 font-bold">（……妳聽到了牆壁裡的低語：祂在看著妳、祂在看著妳……）</p>`,
+                `<p class="text-red-600/70 text-xs tracking-widest text-center italic my-2 font-bold">（……有什麼東西正從乾草墊底下慢慢爬上妳的脊椎……）</p>`
+            ];
+            
+            return tempDiv.innerHTML + whispers[Math.floor(Math.random() * whispers.length)];
+        }
+
+        function updateStats(sanityDelta, staminaDelta) {
+            gameState.sanity = Math.max(0, Math.min(100, gameState.sanity + sanityDelta));
+            sanityValue.textContent = gameState.sanity;
+            sanityBar.style.width = `${gameState.sanity}%`;
+
+            gameState.stamina = Math.max(0, Math.min(100, gameState.stamina + staminaDelta));
+            staminaValue.textContent = gameState.stamina;
+            staminaBar.style.width = `${gameState.stamina}%`;
+
+            if (gameState.sanity < 50) {
+                const intensity = (50 - gameState.sanity) * 1.5;
+                sanityVignette.style.boxShadow = `inset 0 0 100px rgba(${intensity * 4}, 0, 0, 0.95)`;
+                gameViewport.classList.add('sanity-low-shiver');
+            } else {
+                sanityVignette.style.boxShadow = `inset 0 0 100px rgba(0,0,0,0.95)`;
+                gameViewport.classList.remove('sanity-low-shiver');
+            }
+
+            if (gameState.sanity < 45) {
+                gameViewport.style.setProperty('--blur-amount', `${((45 - gameState.sanity) / 8) + 1}px`);
+            } else {
+                gameViewport.style.setProperty('--blur-amount', '0px');
+            }
+        }
+
+        function selectChoice(choiceId) {
+            const card = document.getElementById('story-card');
+            
+            const choicesContainer = document.getElementById('choices-container');
+            if (choicesContainer) {
+                choicesContainer.classList.add('opacity-0', 'pointer-events-none');
+            }
+            const loadingNext = document.getElementById('loading-next');
+            if (loadingNext) {
+                loadingNext.classList.remove('hidden');
+            }
+
+            fadeOutAudio(2500);
+            
+            if (choiceId === 'A') {
+                playHorrorSynth('low');
+            } else if (choiceId === 'B') {
+                playHorrorSynth('high');
+            }
+
+            setTimeout(() => {
+                window.scrollTo(0, 0);
+
+                // --- 第一章：金絲雀的牢籠 ---
+                if (choiceId === 'A') {
+                    updateStats(-10, -15);
+                    card.innerHTML = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">CHAPTER I</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">第一章：金絲雀的牢籠</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                            <p>妳壓下心底的異樣，任由那枚冰冷的金戒套入指根。</p>
+                            <p>婚後的生活出奇地平靜且奢華。愛德華在倫敦郊區買下了一棟漂亮的宅邸，對妳體貼入微。他每天傍晚都會親自端著托盤走進妳的臥室，為妳送上一杯熱氣騰騰的紅茶。</p>
+                            <p class="italic text-stone-400">「喝吧，我親愛的，這能讓妳睡得安穩些。」<span class="text-stone-500 font-normal">他總是溫柔地看著妳喝下。</span></p>
+                            <p>奇怪的是，那茶喝起來不苦，反倒帶著一種不自然的、濃郁的黏稠甜味。妳當時以為那是加了上等蜂蜜的緣故。然而沒過多久，妳的身體與精神開始出現一些細微卻詭異的異狀。</p>
+                            <p>起初，是妳的雙手指尖開始無端地發麻、刺痛，彷彿有細小的針在指甲縫裡輕輕扎著。</p>
+                            <p class="text-stone-400/90">但更折磨妳的是妳的心智。妳變得極度焦慮、易怒，任何輕微的風吹草動都會讓妳驚跳起來。更可怕的是大腦裡開始籠罩著一層揮之不去的濃霧——妳開始變得健忘，前一秒剛放下的鑰匙，下一秒就怎麼也想不起在哪；甚至在與僕人說話時，妳會突然卡住，怎麼也拼湊不出簡單的單字。</p>
+                            <p>妳感到恐慌，而這種恐慌讓妳在深夜徹底失眠，只能睜著眼面對無盡的黑暗。</p>
+                            <p class="text-stone-400">「醫生，我太太最近脾氣變得非常古怪，甚至連話都說不清楚，經常丟三落四。」</p>
+                            <p>每當愛德華帶著醫生走進臥室，妳總會試著用那雙微微顫抖的手抓住醫生求助、試著組織語言反駁，妳那結結巴巴、焦躁不安的模樣，反而成了完美的「病容」。</p>
+                            <p class="text-red-400 font-medium">此時，愛德華坐在一旁，用那種理智、冰冷的精明眼神看著妳。</p>
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3"><div class="h-[1px] bg-stone-800 flex-1"></div><span class="text-red-900">❖</span><div class="h-[1px] bg-stone-800 flex-1"></div></div>
+                        <div id="choices-container" class="space-y-4">
+                            <button onclick="selectChoice('GOTO_CHAPTER_2')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3">
+                                    <span class="font-gothic text-stone-500 group-hover:text-red-500 mt-0.5">❖</span>
+                                    <div>
+                                        <p class="text-stone-300 group-hover:text-white font-medium">【幾週後】</p>
+                                        <p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1">在無盡的健忘與麻木中，妳在某一夜徹底失去了意識。當妳再度睜開雙眼……</p>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+                        <div id="loading-next" class="hidden text-center py-4 mt-6">
+                            <p class="text-stone-400 italic text-sm animate-pulse">正在寫入命運的迴路...</p>
+                        </div>
+                    `;
+                    switchTrack(ROUTE_A_AUDIO);
+                } 
+                // --- 第一章：深淵鐵窗 ---
+                else if (choiceId === 'B') {
+                    updateStats(-5, -10);
+                    card.innerHTML = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">CHAPTER I</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">第一章：深淵鐵窗</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                            <p class="italic text-stone-200">「不！」</p>
+                            <p>妳尖叫著抽回手，在眾人的驚呼聲中猛然轉身，提起沉重的婚紗裙襬朝教堂大門狂奔而去。</p>
+                            <p>身後傳來牧師的呼喊和座椅翻倒的巨響。妳推開沉重的橡木大門，倫敦陰冷的風雨瞬間撲面而來。然而，妳還來不及跑下教堂的石階，一輛早已停在路邊的黑色密閉馬車突然打開了車門。</p>
+                            <p>兩名身材魁梧、面容陰沉的黑衣男子迅速攔住了妳的去路。</p>
+                            <p class="italic text-stone-400">「放開我！」<span class="text-stone-300 font-normal">妳拼命掙扎，但厚重的婚紗限制了妳的行動。</span></p>
+                            <p>此時，愛德華一臉焦急與痛心地追了出來，他對著周圍圍觀的市民大喊：<span class="italic text-stone-400">「快幫幫忙！我可憐的新娘又發病了！她患有嚴重的歇斯底里症，產生了嚴重的妄想！」</span></p>
+                            <p class="text-stone-500">周圍指指點點的目光瞬間從同情變成了恐懼與嫌惡。沒有人伸出援手。</p>
+                            <p>「醫生，快帶她去醫院治療吧。」愛德華用手帕擦著沒有眼淚的眼角，而對妳耳語時，聲音卻冰冷如銻：<span class="text-red-400">「妳以為妳逃得掉嗎？妳的財產，註定是我的。」</span></p>
+                            <p>隨後，一塊帶著刺鼻化學氣味的溼手帕捂上了妳的口鼻，妳被粗暴地塞進了馬車，車窗被鐵條死死封住。</p>
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3"><div class="h-[1px] bg-stone-800 flex-1"></div><span class="text-red-900">❖</span><div class="h-[1px] bg-stone-800 flex-1"></div></div>
+                        <div id="choices-container" class="space-y-4">
+                            <button onclick="selectChoice('GOTO_CHAPTER_2')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3">
+                                    <span class="font-gothic text-stone-500 group-hover:text-red-500 mt-0.5">❖</span>
+                                    <div>
+                                        <p class="text-stone-300 group-hover:text-white font-medium">【視線完全墜入黑暗之中】</p>
+                                        <p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1">化學麻藥奪走了知覺，當妳再次清醒，世界已換了模樣……</p>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+                        <div id="loading-next" class="hidden text-center py-4 mt-6">
+                            <p class="text-stone-400 italic text-sm animate-pulse">正在寫入命運的迴路...</p>
+                        </div>
+                    `;
+                    switchTrack(ROUTE_B_AUDIO);
+                } 
+                // --- 第二章：瘋人院的晨曦 ---
+                else if (choiceId === 'GOTO_CHAPTER_2') {
+                    switchTrack(null); playHorrorSynth('asylum'); 
+                    
+                    let baseContent = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">CHAPTER II</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">第二幕：瘋人院的晨曦</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                            <p class="text-stone-200">冰冷刺骨的涼意將妳從無盡的黑暗中激醒。</p>
+                            <p>妳睜開眼，頭頂是斑駁發霉、不斷滲出水氣的石磚穹頂。一扇裝著粗厚鐵條的高窗，正透進一縷倫敦特有的慘白微光。妳沒有躺在舒適的羽絨床上，而是被丟在一張散發著尿騷與霉味的乾草床墊上。</p>
+                            <p>妳下意識地想抬起手揉揉發脹的太陽穴，卻驚恐地發現自己的雙臂被交叉死死綑綁在胸前。</p>
+                            <p class="text-red-300/90 font-medium">妳身上的衣服早已不翼而飛，取而代之的是一件用粗糙、厚重帆布製成的約束衣。</p>
+                            <p>衣服的袖子極長，在妳背後被鐵扣牢牢繫緊，將妳的上半身勒得幾乎無法動彈。</p>
+                            <p>遠處不時傳來沉重的鐵門碰撞聲、皮鞭揮打的脆響，以及不知從哪裡傳來的、令人毛骨悚然的淒厲嚎叫。</p>
+                            <p class="text-stone-400">妳的心跳開始加速。這裡不是家，這不是夢。妳被關進了精神病院，那個進去就幾乎注定被活埋的「瘋人院」。</p>
+                            <p class="italic text-red-400 font-semibold">外頭走廊上傳來了沉重且規律的腳步聲，鞋子敲擊石地板的聲音正迴盪在走廊上。</p>
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3"><div class="h-[1px] bg-stone-800 flex-1"></div><span class="text-red-900">❖</span><div class="h-[1px] bg-stone-800 flex-1"></div></div>
+                        <div id="choices-container" class="space-y-4">
+                            <button onclick="selectChoice('CH2_A')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold mt-0.5">【選項 A】</span><div><p class="text-stone-200 font-medium">試圖掙扎。</p><p class="text-xs text-stone-500 mt-1">嘗試尋找約束衣的鬆動處。（代價：體力下降10）</p></div></div>
+                            </button>
+                            <button onclick="selectChoice('CH2_B')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold mt-0.5">【選項 B】</span><div><p class="text-stone-200 font-medium">保持冷靜，靜靜觀察四周。</p><p class="text-xs text-stone-500 mt-1">妳知道硬碰硬會激怒看守，強迫自己冷靜，尋找智取的方法。（代價：理智下降8）</p></div></div>
+                            </button>
+                        </div>
+                        <div id="loading-next" class="hidden text-center py-4 mt-6">
+                            <p class="text-stone-400 italic text-sm animate-pulse">恐懼正步步逼近...</p>
+                        </div>
+                    `;
+                    card.innerHTML = processSanityText(baseContent);
+                } 
+                // --- 第三幕：審判與私刑 ---
+                else if (choiceId === 'CH2_A' || choiceId === 'CH2_B') {
+                    let textBlocks = "";
+                    if (choiceId === 'CH2_A') {
+                        updateStats(0, -10);
+                        textBlocks = `
+                            <p>妳瘋狂地在乾草堆上扭動、拉扯約束衣。然而厚實的帆布與背後的鐵扣紋絲不動，粗糙的布料反而將妳的頸部和手腕磨出一道道火辣辣的血痕。妳大口喘著粗氣，體力正在劇烈流失。</p>
+                            <p class="text-red-400 font-medium">「嘎吱——！！」</p>
+                            <p>沉重的牢房鐵門被一隻粗暴的大手猛然推開。粗厲的金屬摩擦聲震耳欲聾。走廊上的那道人影終於在妳面前顯露——那是一名身材肥胖、滿臉橫肉的男看守，右手提著一根沉重的橡膠警棍，左手端著一碗散發著餿味的稀粥。</p>
+                            <p>看見在草堆上瘋狂扭動、披頭散髮的妳，看守的眼中立刻閃過一絲暴虐與不耐。他猛地一棍砸在鐵柵欄上，發出刺耳的巨響：『好啊，又來了一個不聽話的瘋婊子！一大清早就皮癢了想挨鞭子是不是？！』</p>
+                        `;
+                    } else if (choiceId === 'CH2_B') {
+                        updateStats(-8, 0);
+                        addItem("生鏽鐵釘"); // 獲得道具
+                        textBlocks = `
+                            <p>妳強迫自己屏住呼吸，將那股幾乎要將妳淹沒的恐慌死死壓進心底。妳躺在冰冷的乾草上，緊繃著每一根神經，視線快速在昏暗的牢房裡掃視。</p>
+                            <p class="text-emerald-400 font-bold">【妳的冷靜讓妳注意到了細節！】</p>
+                            <p>就在妳的臉頰貼著發霉的乾草時，妳指尖乾草的深處，竟然摸到了一個冰冷、尖銳的硬物——那是一枚前人留下的、<span class="text-yellow-500 font-bold">【藏在乾草裡的生鏽鐵釘】</span>！妳不動聲色地用衣服厚重的袖口將它死死壓住，這或許是妳唯一的生路。</p>
+                            <p>此時，牢門的鎖頭傳來「咔噠」一聲巨響。鐵門被推開，一名身材肥胖、滿臉橫肉的男看守提著警棍走了進來。見妳安靜地躺著，他鄙夷地朝地上吐了一口痰：『哼，看來這個新來的倒是挺老實，省得老子動手。』</p>
+                        `;
+                    }
+
+                    // 動態產生第三幕內容
+                    let ch3Content = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">CHAPTER III</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">第三幕：審判與私刑</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div id="dynamic-story-text" class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                            ${textBlocks}
+                            <p>看守獰笑著朝妳逼近，將那碗酸臭的稀粥重重砸在妳面前的地上，稀粥濺了妳一臉。他用一隻骯髒、長滿粗繭的大手粗暴地捏住妳的下巴，強迫妳抬起頭來，而另一隻手已經令人作嘔地朝著妳約束衣的領口摸索過來……</p>
+                            <p class="italic text-stone-400">『嘿嘿，聽說妳進來前還是個高貴的紳士太太？到了這裡，妳就只是個隨便老子處置的瘋子！來，把這碗髒水舔乾淨，否則……』</p>
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3"><div class="h-[1px] bg-stone-800 flex-1"></div><span class="text-red-900">❖</span><div class="h-[1px] bg-stone-800 flex-1"></div></div>
+                        
+                        <div id="choices-container" class="space-y-4">
+                            <!-- 道具欄專屬：金屬鐵釘防身武器 -->
+                            ${gameState.inventory.includes("生鏽鐵釘") ? `
+                            <button onclick="selectChoice('CH3_NAIL')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-yellow-800 hover:border-yellow-500 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-yellow-500 font-bold mt-0.5">【道具選項】</span><div><p class="text-stone-200 font-medium">使用【生鏽鐵釘】反擊。</p><p class="text-xs text-yellow-600 mt-1">趁他捏住妳下巴、毫無防備的瞬間，用藏在袖口的鐵釘狠狠刺向他的眼睛！（代價：無，安全反擊）</p></div></div>
+                            </button>` : ''}
+
+                            <!-- 體力限制判定：若 Stamina < 30，爆發選項將會永久鎖死 -->
+                            ${gameState.stamina < 30 ? `
+                            <button disabled class="w-full text-left p-4 bg-stone-950 border border-stone-900 rounded opacity-40 cursor-not-allowed select-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-stone-700 font-bold mt-0.5">【選項 A】</span><div><p class="text-stone-500 font-medium line-through">爆發反抗：用頭猛烈撞擊他的面門。</p><p class="text-xs text-red-800 mt-1">（體力不足 ${gameState.stamina}/30，妳的肌肉在絕望地痙攣，大腦根本無法使出身體爆發力……）</p></div></div>
+                            </button>
+                            ` : `
+                            <button onclick="selectChoice('CH3_FIGHT')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold mt-0.5">【選項 A】</span><div><p class="text-stone-200 font-medium">爆發反抗：用頭猛烈撞擊他的面門。</p><p class="text-xs text-stone-500 mt-1">用盡全身力氣暴起，用額頭狠狠砸向他的鼻樑！（代價：消耗體力 25）</p></div></div>
+                            </button>
+                            `}
+
+                            <button onclick="selectChoice('CH3_SUBMIT')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold mt-0.5">【選項 B】</span><div><p class="text-stone-200 font-medium">屈辱順從，降低他的戒心。</p><p class="text-xs text-stone-500 mt-1">咬緊牙關忍受屈辱，裝出完全崩潰恐懼的模樣，尋求他鬆懈的空檔。（代價：理智下降 15）</p></div></div>
+                            </button>
+                        </div>
+                        <div id="loading-next" class="hidden text-center py-4 mt-6">
+                            <p class="text-stone-400 italic text-sm animate-pulse">死神的腳步正迴響在耳畔...</p>
+                        </div>
+                    `;
+                    card.innerHTML = processSanityText(ch3Content);
+                }
+                // --- 第四幕：逃生之繭 (Act IV) ---
+                else if (choiceId === 'CH3_NAIL' || choiceId === 'CH3_FIGHT' || choiceId === 'CH3_SUBMIT') {
+                    let act4Blocks = "";
+                    addItem("黃銅鑰匙串");
+
+                    if (choiceId === 'CH3_NAIL') {
+                        act4Blocks = `
+                            <p class="text-red-500 font-bold text-lg">一聲淒厲至極、不似人聲的慘叫瞬間撕裂了幽暗的牢房！</p>
+                            <p>妳趁看守捏住妳下巴、放鬆警惕的瞬間，猛然咬緊牙關，用盡全身僅存的力氣，將藏在粗厚袖口裡的<span class="text-yellow-500 font-bold">【生鏽鐵釘】</span>狠狠刺入了他的左眼！</p>
+                            <p>鮮血夾雜著黃色渾濁的液體噴湧而出，濺在妳的臉頰與約束衣上，帶著溫熱而腥甜的鐵鏽味。看守痛苦地捂著眼睛瘋狂退後，整個人在地上痛苦地翻滾、哀嚎。</p>
+                            <p>妳在草堆上拼命蠕動、翻轉，趁著他痛得神智不清之際，用嘴死死咬住他腰間繫著的<span class="text-yellow-500 font-bold">【黃銅鑰匙串】</span>，猛地一扯！鎖鏈斷開，鑰匙串落入妳的約束衣領口。妳用盡全力翻滾到門外，拖著沉重的約束衣與發麻的身體爬向了陰森的走廊深處……</p>
+                            <p class="italic text-stone-400">「必須快點……瘋人院很快就會被他的慘叫聲驚醒！」妳在黑暗中喘息著。</p>
+                        `;
+                    } else if (choiceId === 'CH3_FIGHT') {
+                        updateStats(0, -25);
+                        act4Blocks = `
+                            <p class="text-red-500 font-bold text-lg">「喀嚓！」一聲令人牙酸的骨裂聲響起！</p>
+                            <p>妳趁著他捏住妳下巴、毫無防備的瞬間，咬牙暴起，用額頭狠狠砸向他的鼻樑！他的鼻骨瞬間凹陷下去，鮮血如泉湧般噴灑出來。看守怒吼著踉蹌倒退，本能地一警棍抽在妳的肩膀上，劇劇痛讓妳幾乎昏厥。</p>
+                            <p>在猛烈的拉扯中，他腰間的一串<span class="text-yellow-500 font-bold">【黃銅鑰匙串】</span>在撞擊中斷裂，飛落在發霉的乾草堆旁。妳強忍著肩膀骨折般的劇痛，在地上翻滾過去，用袖子死死壓住鑰匙。看守捂著流血不止的鼻子，一邊怒罵一邊踉蹌地跑出牢房呼叫支援。</p>
+                            <p>這座瘋人院很快就會點亮所有油燈。妳知道這是妳唯一的機會，妳用嘴叼起鑰匙串，咬牙爬出了冰冷的鐵門……</p>
+                        `;
+                    } else if (choiceId === 'CH3_SUBMIT') {
+                        updateStats(-15, 0);
+                        act4Blocks = `
+                            <p>妳咬緊牙關，將所有尊嚴死死踩進泥濘裡。妳垂下頭，任由酸臭的稀粥濺滿臉龐，順從地張開嘴咽下了那口帶沙的髒水，露出了完全崩潰、任人宰割的哭腔。</p>
+                            <p>看守發出得意而鄙夷的狂笑。這種征服感讓他徹底放下了戒心，他一邊哼著小調，一邊不懷好意地拍了拍妳臉頰：『算妳識相，瘋婊子。今晚老子再來好好疼妳。』</p>
+                            <p>就在他轉身鎖門的瞬間，妳注意到他因為得意忘形，腰間扣著的一串<span class="text-yellow-500 font-bold">【黃銅鑰匙串】</span>在鐵柵欄上刮了一下，竟然鬆脫掉在鐵門內側的門縫邊！</p>
+                            <p>鐵門沉重地合上，鎖鏈聲漸行漸遠。牢房再次陷入死寂，然而，在冰冷的月光下，那串黃銅鑰匙就在三步之外閃著微光。妳必須在夜班看守交接前想辦法解開約束衣……</p>
+                        `;
+                    }
+
+                    // 我們需要根據是否逃出牢房提供不同的分支選項
+                    let isOutside = (choiceId !== 'CH3_SUBMIT');
+
+                    let choicesHtml = "";
+                    if (isOutside) {
+                        if (gameState.stamina < 20) {
+                            choicesHtml += `
+                            <button disabled class="w-full text-left p-4 bg-stone-950 border border-stone-900 rounded opacity-40 cursor-not-allowed select-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-stone-700 font-bold mt-0.5">【選項 A】</span><div><p class="text-stone-500 font-medium line-through">躲入發霉的髒衣滑槽。</p><p class="text-xs text-red-800 mt-1">（體力不足 ${gameState.stamina}/20，妳已經無法支撐從滑槽落下的劇烈衝擊）</p></div></div>
+                            </button>`;
+                        } else {
+                            choicesHtml += `
+                            <button onclick="selectChoice('CH4_OUT_HIDE')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 A】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">躲入發霉的髒衣滑槽。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">從垂直的滑槽中滑向未知的底層洗衣房，避開走廊的搜捕。（代價：消耗體力 15）</p></div></div>
+                            </button>`;
+                        }
+                        choicesHtml += `
+                        <button onclick="selectChoice('CH4_OUT_LOCK')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 B】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">用黃銅鑰匙鎖進小藥劑室。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">利用手中搶來的鑰匙，迅速躲進走廊側面的藥劑儲藏室並將門反鎖。（代價：理智下降 8）</p></div></div>
+                        </button>
+                        <button onclick="selectChoice('CH4_OUT_RUSH')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 C】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">不顧一切狂奔衝向正門大廳。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">順著光亮處全速奔馳，試圖直接推開正門大廳衝入霧氣中……（代價：極大未知風險）</p></div></div>
+                        </button>`;
+                    } else {
+                        if (gameState.stamina < 25) {
+                            choicesHtml += `
+                            <button disabled class="w-full text-left p-4 bg-stone-950 border border-stone-900 rounded opacity-40 cursor-not-allowed select-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-stone-700 font-bold mt-0.5">【選項 A】</span><div><p class="text-stone-500 font-medium line-through">用嘴和腳趾竭力鉤回黃銅鑰匙並解鎖。</p><p class="text-xs text-red-800 mt-1">（體力不足 ${gameState.stamina}/25，妳因中毒而麻木的身軀甚至無法精準抬起大腿）</p></div></div>
+                            </button>`;
+                        } else {
+                            choicesHtml += `
+                            <button onclick="selectChoice('CH4_IN_KEYS')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                                <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 A】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">用嘴和腳趾竭力鉤回黃銅鑰匙並解鎖。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">在極度僵硬中，拼死伸展身軀，試圖用腳趾將鑰匙撥近，再用嘴解鎖。（代價：消耗體力 20）</p></div></div>
+                            </button>`;
+                        }
+                        choicesHtml += `
+                        <button onclick="selectChoice('CH4_IN_RUB')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 B】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">用牆角粗糙的碎石磨斷約束衣綁帶。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">用瘋狂、血腥、原始的方法，將約束衣在粗糙石壁上來回摩擦，直到帆布磨破。（代價：理智下降 15）</p></div></div>
+                        </button>
+                        <button onclick="selectChoice('CH4_IN_SCREAM')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 C】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">在黑暗中崩潰地放聲大喊呼救。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">妳實在無法承受這窒息的束縛，大喊渴望有同情心泛濫的其他醫護人員前來救援……（代價：極大未知風險）</p></div></div>
+                        </button>`;
+                    }
+
+                    let act4Content = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">CHAPTER IV</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">第四幕：逃生之繭</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div id="dynamic-story-text" class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                            ${act4Blocks}
+                            ${isOutside ? `
+                            <p>妳此時正拖著沈重、未鬆脫的約束衣，在瘋人院漆黑空洞的走廊中前進。刺耳的警報哨聲與遠處雜亂的腳步聲突然大作，警衛們已經被驚動了！四周有三條路可以藏身，妳必須做出選擇：</p>
+                            ` : `
+                            <p>妳被反鎖在昏暗的牢房裡。那串散落的鑰匙是唯一的希望，但約束衣將妳綁得像一條蠶蛹。時間一分一秒流逝，妳能聽到走廊盡頭巡邏兵的腳步聲漸漸逼近，留給妳的抉擇十分致命：</p>
+                            `}
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3"><div class="h-[1px] bg-stone-800 flex-1"></div><span class="text-red-900">❖</span><div class="h-[1px] bg-stone-800 flex-1"></div></div>
+                        
+                        <div id="choices-container" class="space-y-4">
+                            ${choicesHtml}
+                        </div>
+                        <div id="loading-next" class="hidden text-center py-4 mt-6">
+                            <p class="text-stone-400 italic text-sm animate-pulse">命運在此激烈地收束...</p>
+                        </div>
+                    `;
+                    card.innerHTML = processSanityText(act4Content);
+                }
+                // --- 第五幕：逃生出口與高壓蒸汽 (Act V) ---
+                else if (choiceId === 'CH4_OUT_HIDE' || choiceId === 'CH4_OUT_LOCK' || choiceId === 'CH4_IN_KEYS' || choiceId === 'CH4_IN_RUB') {
+                    let act5Blocks = "";
+
+                    if (choiceId === 'CH4_OUT_HIDE') {
+                        updateStats(0, -15);
+                        act5Blocks = `
+                            <p>妳一咬牙，整個人像條毛毛蟲般鑽進了那口散發著霉爛味道的髒衣滑槽。重力瞬間將妳向下拉扯，妳在傾斜、粗糙且充滿灰塵的鐵皮通道內飛速下滑，衣服和皮膚與金屬壁劇烈摩擦，帶起火辣辣的疼痛。</p>
+                            <p class="text-emerald-400 font-bold">【約束衣被磨破了！】</p>
+                            <p>「嘭！」一聲悶響，妳狼狽地摔落在地底洗衣房那一座堆積如山的髒床單堆中。劇烈的撞擊讓妳幾乎吐出膽汁，但萬幸的是，厚重的約束衣帶子在下滑的劇烈摩擦下竟然徹底崩裂！</p>
+                            <p>妳掙扎著抽出了雙手，第一次重新擁有了自由。洗滌室裡瀰漫著濃郁的肥皂與漂白粉氣味。妳抬頭望去，看見一扇送煤用的低矮鐵窗，正透進冷冽的晨風……那裡就是出口！</p>
+                        `;
+                    } else if (choiceId === 'CH4_OUT_LOCK') {
+                        updateStats(-8, 0);
+                        addItem("鎮靜藥水");
+                        act5Blocks = `
+                            <p>妳用嘴咬住鑰匙，顫抖著插進了藥劑室的鎖孔，旋轉開鎖後迅速側身鑽入，並反手鎖上了木門。幾乎在同一瞬間，幾名提著煤油燈、神色慌張的警衛一邊吹著警哨一邊瘋狂地在走廊上跑過。</p>
+                            <p>妳在漆黑的藥劑室裡大口喘氣，隨手在架子上找到了一把鋒利的剪刀，強忍著發麻的指尖剪開了束縛衣的扣環，終於將雙手從這件帆布牢籠中解放出來！</p>
+                            <p>在微弱的月光下，妳在藥劑櫃上發現了一瓶帶有鴉片成分的<span class="text-emerald-400 font-bold">【鎮靜藥水】</span>並將它塞入了口袋。此時，妳注意到了房間深處一個通往地下鍋爐房的送貨升降梯機箱……</p>
+                        `;
+                    } else if (choiceId === 'CH4_IN_KEYS') {
+                        updateStats(0, -20);
+                        act5Blocks = `
+                            <p>這是一場對身體柔韌度與意志力的恐怖摧殘。妳像一隻受傷的野獸般在發霉的草墊上艱難地折疊起雙腿，大腿肌肉因為長期的茶中毒而瘋狂地痙攣、酸痛。</p>
+                            <p>一次、兩次……妳終於用冰冷的腳趾尖死死夾住了那串<span class="text-yellow-500 font-bold">【黃銅鑰匙串】</span>，猛地將它甩到自己胸前！接著，妳趴在地上，用牙齒咬住鑰匙，盲目、精準地將它插進了約束衣胸前的鎖扣，輕輕一擰——「咔噠」！</p>
+                            <p>鎖解開了！妳發瘋似地甩開那件厚重、令人窒息的帆布，顫抖地用鑰匙解開了冰冷的牢房鐵門。走廊上一片死寂，妳小心翼翼地溜出牢房，沿著陰涼發霉的石壁，悄無聲息地向地下室洗衣房唯一的排風口摸索前進……</p>
+                        `;
+                    } else if (choiceId === 'CH4_IN_RUB') {
+                        updateStats(-15, -5);
+                        act5Blocks = `
+                            <p>在極度的驚恐與焦慮中，妳的理智防線徹底決堤。妳像一頭瀕死的野獸般發出低沈的嘶吼，不顧一切地撲向了牢房牆角一塊尖銳、突出的斑駁石柱，將身上沈重的帆布約束衣在上面瘋狂地來回摩擦。</p>
+                            <p>粗糙的砂石與發霉的牆壁撕扯著帆布。摩擦產生的灼熱感透過布料燙傷了妳的皮膚，妳的手腕與背部已經被磨得鮮血淋淋，血水滲透了衣服。但那種尖銳的肉體痛覺，反而讓妳在理智崩潰的邊緣勉強維持了一絲清醒！</p>
+                            <p class="text-red-500 font-bold">【伴隨瘋狂的爆發，約束衣被完全撕裂！】</p>
+                            <p>伴隨著布料撕裂的脆響，妳猛力抽出了雙手。妳抓起鑰匙，踉蹌地打開鐵門，憑著求生的本能，跌跌撞撞地向地下室的方向走去……</p>
+                        `;
+                    }
+
+                    // 第五幕選項，可選擇吃藥，撞窗、偷槍、或祈禱
+                    let choicesHtmlV = "";
+                    if (gameState.inventory.includes("鎮靜藥水")) {
+                        choicesHtmlV += `
+                        <button onclick="selectChoice('CH5_DRUG')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-emerald-800 hover:border-emerald-500 rounded group transition-all duration-300 focus:outline-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-emerald-400 font-bold mt-0.5">【道具選項】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">服用【鎮靜藥水】並冷靜關閉蒸汽閥。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">服下帶有麻醉與鎮靜作用的藥水，壓制住發抖的指尖，安靜無聲地手動關閉高壓蒸汽。（理智恢復 15，安全逃離）</p></div></div>
+                        </button>`;
+                    }
+                    if (gameState.stamina < 30) {
+                        choicesHtmlV += `
+                        <button disabled class="w-full text-left p-4 bg-stone-950 border border-stone-900 rounded opacity-40 cursor-not-allowed select-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-stone-700 font-bold mt-0.5">【選項 A】</span><div><p class="text-stone-500 font-medium line-through">屏住呼吸，強行穿越滾燙的蒸汽。</p><p class="text-xs text-red-800 mt-1">（體力不足 ${gameState.stamina}/30，妳的肉體已虛弱到極點，滾燙的熱氣會瞬間將妳燙傷昏厥）</p></div></div>
+                        </button>`;
+                    } else {
+                        choicesHtmlV += `
+                        <button onclick="selectChoice('CH5_DASH')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                            <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 A】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">屏住呼吸，強行穿越滾燙的蒸汽。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">用盡僅存的體力，提起裙襬護住臉部，不顧灼傷，頂著滾燙的蒸汽強行衝向窗口！（代價：消耗體力 25）</p></div></div>
+                        </button>`;
+                    }
+                    choicesHtmlV += `
+                    <button onclick="selectChoice('CH5_STEAL')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                        <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 B】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">暗中摸索，盜走守夜人的獵槍。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">冒著驚醒他的危險，悄無聲息地將他的雙管獵槍抽走，並藉此威脅、破壞閥門。（代價：理智下降 20）</p></div></div>
+                    </button>
+                    <button onclick="selectChoice('CH5_PLEAD')" class="w-full text-left p-4 bg-stone-900/50 hover:bg-stone-900 border border-stone-800 hover:border-red-900 rounded group transition-all duration-300 focus:outline-none">
+                        <div class="flex items-start gap-3"><span class="font-gothic text-red-600 font-bold group-hover:text-red-500 mt-0.5 transition-colors">【選項 C】</span><div><p class="text-stone-200 group-hover:text-white font-medium transition-colors">試圖叫醒守夜人，向他哀求哭訴。</p><p class="text-xs text-stone-500 group-hover:text-stone-400 mt-1 transition-colors">相信人間自有溫暖，叫醒沉睡的守衛，向他哭訴自己是被愛德華陷害的清白女子……（代價：極大未知風險）</p></div></div>
+                    </button>`;
+
+                    let act5Content = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">CHAPTER V</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">第五幕：自由的黎明</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div id="dynamic-story-text" class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                            ${act5Blocks}
+                            <p>在付出了慘烈的代價後，妳終於站在了瘋人院最底層的出路邊緣。一扇厚重的送煤鐵窗正微微敞開，倫敦深夜冷冽、潮濕且混雜著煤煙的大霧正從小窗中滾滾湧入，這股寒風讓妳的神智猛地一清。</p>
+                            <p>然而，在鐵窗與妳之間，橫亙著最後一個致命的難關——地下室的自動蒸汽閥門此時正在「嘶嘶」地往外噴灑著高熱、高壓的白色蒸汽，將唯一的出口死死封鎖。在閥門旁，還躺著一具沉睡、懷抱著雙管獵槍的守夜人，任何一點金屬敲擊聲都會在地下室引起劇烈迴響並驚醒他。</p>
+                            <p class="text-red-400 font-medium">生存還是再次墜入深淵？倫敦大霧外的微光已經依稀可見，妳的最後一次豪賭即將開始：</p>
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3"><div class="h-[1px] bg-stone-800 flex-1"></div><span class="text-red-900">❖</span><div class="h-[1px] bg-stone-800 flex-1"></div></div>
+                        
+                        <div id="choices-container" class="space-y-4">
+                            ${choicesHtmlV}
+                        </div>
+                        <div id="loading-next" class="hidden text-center py-4 mt-6">
+                            <p class="text-stone-400 italic text-sm animate-pulse">命運的大幕即將合上...</p>
+                        </div>
+                    `;
+                    card.innerHTML = processSanityText(act5Content);
+                }
+                // --- 直接判定壞結局之選項 (CH4_OUT_RUSH, CH4_IN_SCREAM, CH5_PLEAD) ---
+                else if (choiceId === 'CH4_OUT_RUSH') {
+                    triggerBadEnding("自投羅網", "妳不顧一切地衝向光亮處的正門大廳。然而，妳沈重的束縛衣和凌亂的步伐在空曠的大理石走廊上引發了巨大的迴響。還沒等妳摸到大門的黃銅把手，三名提著手槍和警棍的看守已經封鎖了出口。愛德華面帶冰冷的微笑從陰影中走出，輕輕揮了揮手：『帶下去，看來她需要更深度的「前額葉切除」手術來保持安靜。』妳的心智從此永遠陷入了無知覺的空白。");
+                } else if (choiceId === 'CH4_IN_SCREAM') {
+                    triggerBadEnding("冰冷解剖", "妳發出絕望而淒厲的呼救聲。然而，瘋人院沈重的石牆只會折射妳的恐懼。幾分鐘後，牢門被粗暴地推開，除了暴怒的看守，還站著一位穿著沾滿血跡皮圍裙的「主治醫生」。他用冷酷的目光打量著妳：『真是個充滿活力的實驗品。看來，我們需要立刻進行腦部解剖研究，看看歇斯底里症是如何奪走一位貴婦的理智。』在冰冷的金屬手術檯與刺鼻的乙醚氣味中，妳的意識永遠墜入了無底深淵。");
+                } else if (choiceId === 'CH5_PLEAD') {
+                    triggerBadEnding("無情槍聲", "妳試圖叫醒守夜人，哭訴妳的清白並哀求他放妳走。然而，在這座被世人遺忘的瘋人院裡，同情心是最廉價的毒藥。守夜人被突然驚醒，在倫敦慘白的迷霧與陰森的地下室中，他誤以為是暴動的重度瘋子試圖襲擊他。他本能地扣動了雙管獵槍的扳機——刺耳的槍聲與灼熱的鐵沙瞬間撕裂了妳的胸膛。妳溫熱的鮮血淌入發霉的水溝，大霧緩緩將妳掩埋。");
+                }
+                // --- 結局：大霧外的自由與伏筆 (Epilogue) ---
+                else if (choiceId === 'CH5_DRUG' || choiceId === 'CH5_DASH' || choiceId === 'CH5_STEAL') {
+                    let finalBlock = "";
+                    if (choiceId === 'CH5_DRUG') {
+                        updateStats(15, 0);
+                        finalBlock = `
+                            <p>妳扭開藥水瓶塞，將那帶有苦澀杏仁味的鎮靜藥水一飲而盡。溫熱的藥力流過全身，妳那劇烈打顫的四肢與快要跳出胸膛的心臟竟然奇蹟般地平靜了下來，大腦中的瘋狂低語在這一刻被藥效強行壓制。</p>
+                            <p>妳的指尖不再顫抖。妳無聲地跨過地上的碎石，冰涼的手指穩穩握住了滾燙的黃銅閥門，屏住呼吸，緩緩地將其旋緊。在白霧即將散去的一瞬間，妳像一隻輕盈的黑貓，無聲無息地爬上了鐵窗。</p>
+                            <p>守夜人依然抱著他的獵槍，發出規律的呼嚕聲，根本不知道曾經有一隻金絲雀從他的眼皮子底下悄悄飛走。</p>
+                        `;
+                    } else if (choiceId === 'CH5_DASH') {
+                        updateStats(0, -25);
+                        finalBlock = `
+                            <p>妳將最後的一口氣憋在胸腔中，猛然用破爛的約束衣袖子護住臉部，不顧一切地向前狂奔，整個人一頭紮進了那團滾燙、白茫茫的高壓蒸汽中！</p>
+                            <p>皮膚接觸蒸汽的瞬間傳來萬針齊扎般的劇烈灼痛，妳痛得想要慘叫，但妳死死咬住舌尖，用最後的體力跨過滾燙的水漬，連滾帶爬地撲向了那扇低矮的送煤鐵窗。</p>
+                            <p>身後傳來守夜人被氣流巨響驚醒的怒罵聲。但這已經不重要了，在刺耳的槍聲在地下室激盪開來之前，妳的手指已經死死抓住了窗口外冰冷的泥土，將遍體鱗傷的軀體拼命拽出了這座人間地獄……</p>
+                        `;
+                    } else if (choiceId === 'CH5_STEAL') {
+                        updateStats(-20, 0);
+                        finalBlock = `
+                            <p>強烈的求生欲讓妳的內心扭曲起來。妳瘋狂地死死盯著守夜人懷抱著的那柄烏黑發亮的雙管獵槍，在腦海中的低語催促下，妳悄無聲息地趴在地上，將冰冷、沾滿污血的手指探入了守夜人的懷中。</p>
+                            <p>妳的理智在瘋狂地尖叫。一公分、兩公分……妳緩慢、冰冷地抽走了沈重的鋼鐵獵槍。就在槍身完全脫手的一瞬間，守夜人的眼皮猛烈一顫，茫然地睜開了眼睛！</p>
+                            <p>然而沒等他發出聲音，妳已經用槍托狠狠地砸在了他的太陽穴上。血流滿面中，看守悶哼一聲再次昏死過去。妳像一個毫無知覺的幽靈，瘋狂地用槍托把噴湧蒸汽的管道砸得稀爛，並在蒸汽完全吞噬地室前，攀上窗口，翻滾著跌入了冰冷泥濘的草地上……</p>
+                        `;
+                    }
+
+                    // 檢查最終生存是否因扣減值死亡
+                    if (gameState.stamina <= 0 || gameState.sanity <= 0) {
+                        checkImmediateDeath();
+                        return;
+                    }
+
+                    card.innerHTML = `
+                        <div class="absolute top-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute top-2 right-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 left-2 text-stone-800 select-none">✦</div>
+                        <div class="absolute bottom-2 right-2 text-stone-800 select-none">✦</div>
+
+                        <div class="text-center mb-8"><p class="text-xs font-gothic tracking-widest text-red-700/80 uppercase">EPILOGUE</p><h1 class="text-2xl md:text-3xl font-gothic font-bold text-stone-100 mt-2 tracking-widest">終章：自由與大霧</h1><div class="w-16 h-[1px] bg-red-900 mx-auto mt-4"></div></div>
+                        <div class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif animate-fade-in">
+                            ${finalBlock}
+                            <p>「冷……」</p>
+                            <p>倫敦深夜刺骨的雨夾雪夾雜著冰冷的大霧瞬間撲打在妳滾燙、沾滿血污與稀粥的臉上，卻讓妳生平第一次感到了靈魂的顫慄。大霧濃稠得像一碗灰色的濃湯，將身後這座陰森的精神病院死死地隱沒在虛無之中。</p>
+                            <p>妳趴在濕滑泥濘的泥地上大口大口地呼吸著自由、冷冽的空氣。妳終於逃出來了。那個曾經溫順、被囚禁的新娘已經在今夜徹底死在了石室裡。此時此刻，站起來的，是一個傷痕累累、眼神裡燃燒著復仇火焰的『厲鬼』。</p>
+                            <p>妳回過頭，在大霧中，那座黑漆漆的《沉沒的鳥籠》大門正隱隱約約閃爍著冷酷的弧光。愛德華・海德，以及那些將妳逼入地獄的人們……這場復仇的噩夢才剛剛開始。</p>
+                            <p class="text-red-400 font-bold text-center mt-8 tracking-widest font-gothic animate-pulse">【《沉沒的鳥籠》第一階段完結 · 感謝遊玩】</p>
+                        </div>
+                        <div class="my-8 flex justify-center items-center gap-3">
+                            <div class="h-[1px] bg-stone-800 flex-1"></div>
+                            <span class="text-red-900">❖</span>
+                            <div class="h-[1px] bg-stone-800 flex-1"></div>
+                        </div>
+                        <div id="choices-container" class="space-y-4">
+                            <button onclick="location.reload()" class="w-full text-center p-4 bg-red-950/40 hover:bg-red-900/60 border border-red-900 rounded transition-all focus:outline-none">
+                                <span class="font-gothic text-red-400 hover:text-red-300 font-bold tracking-widest">❖ 再次入夢（重置遊戲） ❖</span>
+                            </button>
+                        </div>
+                    `;
+                }
+
+                // 檢查是否即時死亡
+                checkImmediateDeath();
+
+                // 防禦性元件隱藏
+                const loadingNextEl = document.getElementById('loading-next');
+                if (loadingNextEl) {
+                    loadingNextEl.classList.add('hidden');
+                }
+            }, 2000);
+        }
+
+        // 偵測屬性歸零引發的即時壞結局
+        function checkImmediateDeath() {
+            if (gameState.sanity <= 0) {
+                triggerBadEnding("永夜瘋狂", "妳的理智徹底斷線。四周斑駁的石牆開始像心臟一樣規律地跳動，無數隻佈滿血絲的眼睛從石縫中、甚至是妳自己被束縛的雙臂皮膚下緩緩睜開。那些充滿黏稠惡意的空洞囈語徹底淹沒了妳的思考。妳不再痛苦，因為那個曾經清醒的妳已經永遠死在黑闇中，只留下一個永遠尖叫、徘徊在鳥籠底層的瘋癲軀殼。");
+            } else if (gameState.stamina <= 0) {
+                triggerBadEnding("力竭深淵", "妳的肉體達到了生理極限。劇烈的掙扎、逃跑下的寒冷以及愛德華下在紅茶中的慢性神經毒素，在此刻化作一場猛烈的心臟痙攣。妳無力地癱倒在地，視線迅速發黑、失焦，倫敦刺骨的冷風似乎也失去了溫度。在看守冷酷且逼近的警棍和腳步聲中，妳的呼吸漸漸歸於沉寂……");
+            }
+        }
+
+        // 動態渲染壞結局卡片 (完全去除 alert 彈窗)
+        function triggerBadEnding(title, content) {
+            const card = document.getElementById('story-card');
+            card.innerHTML = `
+                <div class="absolute top-2 left-2 text-red-900 select-none">☠</div>
+                <div class="absolute top-2 right-2 text-red-900 select-none">☠</div>
+                <div class="absolute bottom-2 left-2 text-red-900 select-none">☠</div>
+                <div class="absolute bottom-2 right-2 text-red-900 select-none">☠</div>
+
+                <div class="text-center mb-8">
+                    <p class="text-xs font-gothic tracking-widest text-red-600 uppercase">BAD ENDING</p>
+                    <h1 class="text-2xl md:text-3xl font-gothic font-bold text-red-500 mt-2 tracking-widest">壞結局：${title}</h1>
+                    <div class="w-16 h-[1px] bg-red-700 mx-auto mt-4"></div>
+                </div>
+
+                <div class="space-y-6 text-stone-300 leading-relaxed text-base md:text-lg text-justify font-serif">
+                    <p class="text-red-300/90 font-medium">${content}</p>
+                    <p class="text-stone-500 text-sm italic mt-4 text-center">「金絲雀終究折斷了羽翼，沉入這座漆黑的水牢。」</p>
+                </div>
+
+                <div class="my-8 flex justify-center items-center gap-3">
+                    <div class="h-[1px] bg-red-950 flex-1"></div>
+                    <span class="text-red-700">☠</span>
+                    <div class="h-[1px] bg-red-950 flex-1"></div>
+                </div>
+
+                <div id="choices-container" class="space-y-4">
+                    <button onclick="location.reload()" class="w-full text-center p-4 bg-red-950/40 hover:bg-red-900/60 border border-red-900 rounded transition-all focus:outline-none">
+                        <span class="font-gothic text-red-400 hover:text-red-300 font-bold tracking-widest">❖ 重新入夢（再試一次） ❖</span>
+                    </button>
+                </div>
+            `;
+            // 播放低沉恐怖環境音
+            playHorrorSynth('low');
+        }
+
+        window.onload = function() {
+            bgmPlayer.src = PROLOGUE_AUDIO;
+            renderInventory();
+            console.log("《沉沒的鳥籠》完備機制整合版已初始化完畢。");
+        };
+    </script>
+</body>
+</html>
